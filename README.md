@@ -1,576 +1,340 @@
-# Mini Core Banking Ledger
+# 🏦 Bank Java App
 
-[![Backend CI](https://github.com/k4vrin/BankingLedger/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/k4vrin/BankingLedger/actions/workflows/backend-ci.yml)
-[![Dependency Check](https://github.com/k4vrin/BankingLedger/actions/workflows/dependency-check.yml/badge.svg)](https://github.com/k4vrin/BankingLedger/actions/workflows/dependency-check.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-![Java](https://img.shields.io/badge/Java-21-orange.svg)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.14-6DB33F.svg)
-![Maven](https://img.shields.io/badge/Build-Maven-C71A36.svg)
-![Docker](https://img.shields.io/badge/Runtime-Docker-2496ED.svg)
+A **microservice banking** built with modern **Java 25** & **Spring Boot 4.0**. It showcases authentication, account transactions, credits and ATM cash operations, wired together with Kafka and fronted by a Spring Cloud **API Gateway**.
 
-A Spring Boot portfolio project for a compact banking-style ledger with double-entry accounting, ACID transaction handling, auditability, Oracle-oriented persistence, reconciliation, and event publishing.
+## 🏗️ Architecture Overview
 
-The backend API lives in `banking-ledger-api`.
+This banking application follows a microservices architecture pattern with:
+- **API Gateway** as the single entry point for all client requests
+- **Auth Service** for user authentication and JWT token management
+- **Transaction Service** for account management and money transfers
+- **Credit Service** for loan and credit management
+- **ATM Service** for cash deposits and withdrawals
+- **Kafka** for asynchronous inter-service communication
+- **PostgreSQL** databases (one per service) for data persistence
 
-## Table Of Contents
+### Service Communication Flow
+```
+Client → API Gateway → Auth Service (JWT validation)
+                    ↓
+                    → Transaction Service ← Kafka → ATM Service
+                                              ↓
+                                        Credit Service 
+```
 
-- [Tech Stack](#tech-stack)
-- [Feature Highlights](#feature-highlights)
-- [Quickstart](#quickstart)
-- [Project Structure](#project-structure)
-- [End-State Architecture](#end-state-architecture)
-- [Prerequisites](#prerequisites)
-- [Environment Setup](#environment-setup)
-- [Run Development Infrastructure](#run-development-infrastructure)
-- [Run The API Locally](#run-the-api-locally)
-- [CI And Quality Gates](#ci-and-quality-gates)
-- [Developer Commands](#developer-commands)
-- [Demo Flow](#demo-flow)
-- [Spring Profiles](#spring-profiles)
-- [Oracle Database](#oracle-database)
-- [CloudBeaver Database Manager](#cloudbeaver-database-manager)
-- [Kafka](#kafka)
-- [Production Compose](#production-compose)
-- [Build And Test](#build-and-test)
-- [Database Migrations](#database-migrations)
-- [Documentation](#documentation)
-- [Development Notes](#development-notes)
+---
 
-## Tech Stack
+## 🛠️ Technologies
 
-- Java 21
-- Spring Boot 3.5.x
-- Spring Web
-- Spring Security and OAuth2 Resource Server
-- Spring Data JPA / Hibernate
-- Oracle Database Free 23c
-- Flyway
-- Kafka
-- Docker Compose
-- GitHub Actions
-- CloudBeaver browser database manager
+| Category | Technology | Version |
+|----------|------------|---------|
+| Language | Java | 25 |
+| Framework | Spring Boot | 4.0 |
+| API Gateway | Spring Cloud Gateway | Latest |
+| Build Tool | Maven | 4 |
+| Database | PostgreSQL | 15 |
+| Message Broker | Apache Kafka | 3.9 |
+| ORM | JPA (Hibernate) | Latest |
+| Testing | JUnit 5 & MockMvc | Latest |
+| Container | Docker & Docker Compose | Latest |
 
-## Feature Highlights
+---
 
-- Double-entry ledger posting with balanced journal entries and append-only financial history.
-- Account, transfer, reversal, adjustment, reconciliation, audit, ledger investigation, and outbox APIs.
-- ACID transaction boundaries for ledger records, cached balances, audit rows, idempotency records, and outbox events.
-- Pessimistic account locking and idempotency keys to protect money movement under retries and concurrency.
-- JWT bearer authentication, role authorization, account ownership checks, and structured security errors.
-- Transactional outbox publishing to Kafka with retry, dead-letter handling, and protected requeue operations.
-- Oracle-oriented Flyway schema, SQL reports, deterministic dev seed data, OpenAPI docs, and runnable HTTP demo flow.
-- GitHub Actions quality gates for Maven verification, Oracle-backed integration checks, coverage, dependency review, secret scanning, and container scanning.
+## 📁 Repository Structure
 
-## Quickstart
+```
+bank-java-app/
+├── api-gateway/         # Spring Cloud Gateway for routing
+├── auth-lib/            # Shared auth utilities (DTOs, JWT helpers)
+├── exception-lib/       # Shared exceptions and global exception handler
+├── auth-service/        # User authentication & registration
+├── transaction-service/ # Account management & money transfers
+├── atm-service/         # Cash deposit/withdrawal operations
+├── credit-service/      # Credit operations
+├── docker-compose.yml   # Local development stack
+└── init-db.sql          # Database initialization script
+```
 
-Run the backend locally from a clean checkout:
+---
+
+## 🔌 Microservices
+
+| Service | Container | Port | Gateway Path | Purpose |
+|---------|-----------|------|--------------|---------|
+| **API Gateway** | `api-gateway` | **8080** | `/auth/**`, `/transaction/**`, `/atm/**` | Single entry point, request routing |
+| **Auth Service** | `auth-service` | 8081 | `/auth/**` | JWT authentication, user management |
+| **Transaction Service** | `transaction-service` | 8082 | `/transaction/**` | Accounts, balance, transfers |
+| **ATM Service** | `atm-service` | 8083 | `/atm/**` | Cash deposits/withdrawals |
+| **Credit Service** | `credit-service` | 8084 | `/credit/**` | Credits |
+
+Each microservice exposes its own OpenAPI documentation at `<service-host>/swagger-ui.html`. 
+Example:
+
+http://localhost:8081/swagger-ui/index.html
+
+When running through the gateway:
+- Auth API docs: `http://localhost:8080/auth/swagger-ui/index.html`
+- Transaction API docs: `http://localhost:8080/transaction/swagger-ui/index.html`
+- ATM API docs: `http://localhost:8080/atm/swagger-ui/index.html`
+- Credit API docs: `http://localhost:8080/credit/swagger-ui/index.html`
+
+---
+
+## 🚀 Quick Start (Docker)
+
+### Prerequisites
+- Docker and Docker Compose installed
+- At least 4GB of free RAM
+- Ports 8080-8084, 5432, 9092, 2181 available
+
+### Running the Application
 
 ```bash
-cd banking-ledger-api
-cp .env.example .env
-make deps-up
-make run
+# Clone the repository
+git clone https://github.com/jukkarol/bank-java-app.git
+cd bank-java-app
+
+# Build all service images
+docker compose build
+
+# Start the entire stack
+docker compose up -d
+
+# Monitor logs
+docker compose logs -f
+
+# Stop all services
+docker compose down
 ```
 
-Then open:
+### Health Check Endpoints
 
-```text
-http://localhost:8080/swagger-ui/index.html
-```
+Verify services are running:
+- Gateway: GET [http://localhost:8080/actuator/health](http://localhost:8080/actuator/health)
+- Auth: GET [http://localhost:8081/actuator/health](http://localhost:8081/actuator/health)
+- Transaction: GET [http://localhost:8082/actuator/health](http://localhost:8082/actuator/health)
+- ATM: GET [http://localhost:8083/actuator/health](http://localhost:8083/actuator/health)
+- Credit: GET [http://localhost:8084/actuator/health](http://localhost:8084/actuator/health)
 
-Run the guided API demo from [banking-ledger-api/http/demo-flow.http](banking-ledger-api/http/demo-flow.http), or issue sample tokens manually:
+### Infrastructure Endpoints
+- Kafka broker: `localhost:9092`
+- Zookeeper: `localhost:2181`
+- PostgreSQL: `localhost:5432` (user: `postgres`, password: `P@ssw0rd`)
+
+---
+
+## 👤 Demo Data Setup
+
+### Seeding Demo Users
 
 ```bash
-make token-customer
-make token-ops
+# Using Docker
+docker compose exec auth-service java -jar app.jar --seeder=user
+
+# From source code
+mvn -pl auth-service spring-boot:run -Dspring-boot.run.arguments="--seeder=user"
 ```
 
-## Project Structure
+This creates demo users with predefined credentials for testing purposes.
 
-```text
-.
-├── .github/
-│   └── workflows/
-│       └── backend-ci.yml
-├── banking-ledger-api/
-│   ├── compose.ci.yaml
-│   ├── compose.dev.yaml
-│   ├── compose.prod.yaml
-│   ├── compose.yaml
-│   ├── Dockerfile
-│   ├── .env.example
-│   ├── pom.xml
-│   └── src/
-└── docs/
-    ├── adr/
-    ├── backend/
-    ├── design/
-    ├── diagrams/
-    ├── frontend/
-    └── operations/
-```
+---
 
-## End-State Architecture
+## 📋 API Endpoints
 
-The project is designed as a modular Spring Boot core banking ledger. The API layer accepts operational requests, application services coordinate transactional workflows, domain policies enforce financial invariants, and Oracle remains the system of record for accounts, transfers, ledger postings, audit events, idempotency records, and outbox events.
+### Authentication Service
+- `POST /auth/signup` - Register new user
+- `POST /auth/login` - Login and receive JWT token
+- `GET /auth/roles` - Get user roles
+- `POST /auth/roles` - Create new role
+- `DELETE /auth/roles` - Delete role
 
-```mermaid
-flowchart TB
-    client["API Clients\nCustomer apps, teller tools, ops tools, service clients"]
-    auth["Security Boundary\nJWT authentication, role checks, ownership checks"]
-    api["REST API Layer\nAccounts, transfers, ledger operations, reversals, reconciliation, audit"]
-    app["Application Services\nUse cases, transaction boundaries, idempotency, orchestration"]
-    domain["Domain Layer\nDouble-entry rules, account status policy, transfer validation, reversal rules"]
-    ledger["Ledger Posting Engine\nBalanced journals, postings, cached balance updates, append-only writes"]
-    persistence["Persistence Layer\nSpring Data JPA repositories, entity mappers, Flyway-managed schema"]
-    oracle[("Oracle Database\nAccounts, ledger transactions, journal entries, postings,\ntransfers, audit events, idempotency records, outbox events")]
-    outbox["Transactional Outbox\nPending events committed with business data"]
-    publisher["Outbox Publisher\nRetry, dead-letter handling, metrics"]
-    kafka[("Kafka\nLedgerTransactionPosted, LedgerTransactionReversed,\nAccountBalanceChanged, ReconciliationMismatchFound")]
-    audit["Audit Trail\nActor, role, channel, correlation id, entity, payload"]
-    reconciliation["Reconciliation Jobs\nSettlement import, ledger comparison, mismatch reporting"]
-    reporting["Reporting and Investigation\nAccount history, ops ledger lookup, audit queries, SQL reports"]
-    observability["Observability\nCorrelation IDs, structured errors, actuator health, metrics"]
+### Transaction Service
+- `POST /transaction/accounts` - Create new account
+- `GET /transaction/accounts` - Get user's accounts
+- `GET /transaction/accounts/{accountId}` - Get account details
+- `POST /transaction/transactions` - Make a transfer
+- `GET /transaction/accounts/{accountId}/transactions` - Get account transactions
 
-    client --> auth
-    auth --> api
-    api --> app
-    app --> domain
-    domain --> ledger
-    app --> ledger
-    ledger --> persistence
-    app --> persistence
-    persistence --> oracle
+### ATM Service
+- `POST /atm/deposits` - Make a cash deposit
+- `POST /atm/withdrawals` - Make a cash withdrawal
 
-    app --> audit
-    audit --> oracle
-    app --> outbox
-    outbox --> oracle
-    publisher --> outbox
-    publisher --> kafka
+### Credit Service
+- `POST /credits/tools` - Process specified installments by credit id (test env only)
+- `POST /credits` - Create credit for account number
+- `GET /credits/{accountNumber}` - Get credits for account number
+- `GET /credits/history/{creditId}` - Get credits history for credit
 
-    reconciliation --> persistence
-    reconciliation --> oracle
-    reporting --> persistence
-    reporting --> oracle
-    api --> observability
-    app --> observability
-```
+---
 
-Key architectural properties:
+## 🧪 Testing
 
-- Double-entry posting is the only normal path for balance-changing financial activity.
-- Posted ledger records are append-only; corrections use reversals or adjustment entries.
-- Account balances are cached views updated inside the same database transaction as postings.
-- Idempotency protects write APIs from duplicate client retries.
-- Audit and outbox records are committed atomically with financial workflows.
-- Kafka publishing is decoupled through the transactional outbox so database commits are never dependent on broker availability.
-- Oracle constraints remain a final safety net for amount, status, currency, and relationship invariants.
-
-## Prerequisites
-
-- JDK 21
-- Docker Desktop or Docker Engine with Docker Compose
-- Git
-
-The Maven wrapper is included, so a local Maven installation is not required.
-
-## Environment Setup
-
-From the API folder:
-
+### Run All Tests
 ```bash
-cd banking-ledger-api
-cp .env.example .env
+mvn test
 ```
 
-The default development values are:
-
-```text
-DB_URL=jdbc:oracle:thin:@localhost:1521/FREEPDB1
-DB_USERNAME=ledger_dev
-DB_PASSWORD=ledger_dev_password
-ORACLE_PASSWORD=oracle_admin_password
-CLOUDBEAVER_PORT=8978
-KAFKA_BOOTSTRAP_SERVERS=localhost:9092
-```
-
-Do not commit `.env`.
-
-## Run Development Infrastructure
-
-Start Oracle, CloudBeaver, and Kafka:
-
+### Run Service-Specific Tests
 ```bash
-cd banking-ledger-api
-docker compose -f compose.dev.yaml up -d
+# Auth service tests
+mvn -pl auth-service test
+
+# Transaction service tests
+mvn -pl transaction-service test
+
+# ATM service tests
+mvn -pl atm-service test
 ```
 
-Check container status:
+### Test Coverage
+The project includes:
+- Unit tests for services and mappers
+- Integration tests for controllers
+- MockMvc tests for REST endpoints
 
+## 🔄 End-to-End Tests
+
+The project includes end-to-end tests that verify complete business workflows across multiple microservices.
+
+### Covered Scenarios
+- User registration and authentication
+- Account creation
+- Cash deposits via ATM Service
+- Money transfers between accounts
+- Credit creation and repayment
+- JWT-protected access through API Gateway
+- Kafka event processing between services
+
+---
+
+## 💻 Development Setup
+
+### Prerequisites
+- JDK 25
+- Maven 4
+- Docker (for PostgreSQL and Kafka)
+
+### Local Development
+
+1. **Start infrastructure services only:**
 ```bash
-docker compose -f compose.dev.yaml ps
+docker compose up -d postgres kafka zookeeper
 ```
 
-Open CloudBeaver:
-
-```text
-http://localhost:8978
-```
-
-Development CloudBeaver login:
-
-```text
-Username: cbadmin
-Password: cbadmin_Password1
-```
-
-Create an Oracle connection in CloudBeaver with:
-
-```text
-Host: oracle
-Port: 1521
-Service: FREEPDB1
-Username: ledger_dev
-Password: ledger_dev_password
-```
-
-CloudBeaver only applies the seeded admin login during first workspace initialization. If the CloudBeaver volume was already initialized, reset it before starting again:
-
+2. **Run services locally:**
 ```bash
-docker compose -f compose.dev.yaml down -v
-docker compose -f compose.dev.yaml up -d
+# Terminal 1 - Auth Service
+cd auth-service
+mvn spring-boot:run
+
+# Terminal 2 - Transaction Service
+cd transaction-service
+mvn spring-boot:run
+
+# Terminal 3 - ATM Service
+cd atm-service
+mvn spring-boot:run
+
+# Terminal 4 - Credit Service
+cd credit-service
+mvn spring-boot:run
+
+# Terminal 5 - API Gateway
+cd api-gateway
+mvn spring-boot:run
 ```
 
-Stop development infrastructure:
-
+### Building from Source
 ```bash
-docker compose -f compose.dev.yaml down
+# Build all modules
+mvn clean install
+
+# Build specific module
+mvn -pl auth-service clean install
 ```
 
-Remove development volumes if you need a clean database:
+---
 
+## 🔧 Configuration
+
+### Environment Variables
+
+| Variable | Default | Services | Description |
+|----------|---------|----------|-------------|
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://postgres:5432/<db>` | All services | Database connection URL |
+| `SPRING_DATASOURCE_USERNAME` | `postgres` | All services | Database username |
+| `SPRING_DATASOURCE_PASSWORD` | `P@ssw0rd` | All services | Database password |
+| `SPRING_KAFKA_BOOTSTRAP_SERVERS` | `kafka:9092` | Transaction, ATM | Kafka broker address |
+| `JWT_SECRET` | `supersecret` | Auth Service | JWT signing key (⚠️ change in production) |
+| `SERVER_PORT` | Service-specific | All services | Service port |
+
+### Application Properties
+Each service has its own `application.yml` in `src/main/resources/` with specific configurations for:
+- Database connections
+- Kafka topics
+- Logging levels
+- JWT settings
+- API documentation
+
+---
+
+## 🛡️ Security
+
+### Authentication Flow
+1. User registers/logs in via Auth Service
+2. Auth Service returns JWT token
+3. Client includes JWT in Authorization header for subsequent requests
+4. API Gateway validates JWT before routing to services
+
+### Security Best Practices
+- Change default passwords in production
+- Use strong JWT secrets
+- Enable HTTPS in production
+- Implement rate limiting
+- Regular security updates
+
+---
+
+## 🐛 Troubleshooting
+
+### Common Issues
+
+**Services fail to start:**
+- Ensure all required ports are free
+- Check Docker daemon is running
+- Verify PostgreSQL and Kafka are healthy
+
+**Authentication errors:**
+- Verify JWT_SECRET is consistent across services
+- Check token expiration
+- Ensure Authorization header format: `Bearer <token>`
+
+**Kafka connection issues:**
+- Wait for Kafka to fully initialize (60+ seconds)
+- Check SPRING_KAFKA_BOOTSTRAP_SERVERS configuration
+- Verify topic creation
+
+### Useful Commands
 ```bash
-docker compose -f compose.dev.yaml down -v
+# View all containers
+docker compose ps
+
+# Check service logs
+docker compose logs -f [service-name]
+
+# Restart a specific service
+docker compose restart [service-name]
+
+# Clean up everything
+docker compose down -v
+docker compose build --no-cache
 ```
 
-## Run The API Locally
+---
 
-Start the development infrastructure first, then run:
+## 📚 Additional Resources
 
-```bash
-cd banking-ledger-api
-./mvnw spring-boot:run
-```
-
-The application uses the `dev` profile by default.
-
-API base URL:
-
-```text
-http://localhost:8080
-```
-
-Actuator health endpoint:
-
-```text
-http://localhost:8080/actuator/health
-```
-
-OpenAPI documentation:
-
-```text
-http://localhost:8080/swagger-ui/index.html
-http://localhost:8080/v3/api-docs
-```
-
-The local demo collection is [banking-ledger-api/http/demo-flow.http](banking-ledger-api/http/demo-flow.http).
-
-## CI And Quality Gates
-
-Backend CI runs through [Backend CI](.github/workflows/backend-ci.yml) on pull requests and pushes to `main`.
-
-The workflow:
-
-- Starts Oracle Free and Kafka with [compose.ci.yaml](banking-ledger-api/compose.ci.yaml).
-- Runs Maven validation, tests, verification, and jar packaging.
-- Generates JaCoCo coverage reports.
-- Builds the Docker image with OCI labels.
-- Runs dependency review, Gitleaks, and Trivy.
-- Uploads test, coverage, and scan artifacts where useful.
-
-OWASP dependency-check runs in [Dependency Check](.github/workflows/dependency-check.yml) on a weekly schedule or manual dispatch. Configure an `NVD_API_KEY` repository secret to avoid slow anonymous NVD updates.
-
-Local CI parity commands:
-
-```bash
-cd banking-ledger-api
-make ci-deps-up
-./mvnw -DskipTests validate
-./mvnw test
-./mvnw verify
-make docker-build
-make ci-deps-down
-```
-
-See [docs/operations/QualityReport.md](docs/operations/QualityReport.md) and [docs/operations/BranchProtection.md](docs/operations/BranchProtection.md) for coverage artifacts, known test gaps, vulnerability thresholds, and recommended required checks.
-
-## Developer Commands
-
-Convenience commands are available from `banking-ledger-api/`:
-
-```bash
-make deps-up
-make run
-make test
-make token-customer
-make token-ops
-```
-
-See [docs/operations/LocalDevelopment.md](docs/operations/LocalDevelopment.md) for the full command list, environment variables, seed data, and troubleshooting.
-
-## Demo Flow
-
-The fastest way to review the backend is to run the local services, start the API, then execute [banking-ledger-api/http/demo-flow.http](banking-ledger-api/http/demo-flow.http) from an IDE REST client such as IntelliJ HTTP Client or VS Code REST Client.
-
-From `banking-ledger-api/`, start dependencies and the API:
-
-```bash
-make deps-up
-make run
-```
-
-In another terminal, confirm the API is healthy and issue sample role tokens if you want to test with `curl` manually:
-
-```bash
-curl http://localhost:8080/actuator/health
-make token-customer
-make token-teller
-make token-ops
-make token-auditor
-```
-
-For the full guided flow, open `http/demo-flow.http` and run the requests from top to bottom. The file first issues dev JWTs, then demonstrates:
-
-- Seeded account lookup.
-- Account creation as a teller.
-- Transfer creation with `Idempotency-Key`.
-- Idempotent replay using the same request.
-- Idempotency conflict using the same key with a different body.
-- Transfer lookup and reversal.
-- Operational adjustment posting.
-- Reconciliation batch import with a mismatch.
-- Reconciliation result, ledger investigation, audit, and outbox queries.
-
-The demo uses deterministic seed data loaded by the `dev` profile, including customer `00000000-0000-0000-0000-000000000001`, account `00000000-0000-0000-0000-000000001001`, and seeded transfer `00000000-0000-0000-0000-000000005001`. If the database state becomes stale during repeated demos, reset it and start again:
-
-```bash
-make deps-reset
-make deps-up
-make run
-```
-
-## Spring Profiles
-
-The default profile is `dev`.
-
-Profile config files:
-
-- `src/main/resources/application.yaml`
-- `src/main/resources/application-dev.yaml`
-- `src/main/resources/application-ci.yaml`
-- `src/main/resources/application-prod.yaml`
-
-Run with an explicit profile:
-
-```bash
-SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
-```
-
-For production:
-
-```bash
-SPRING_PROFILES_ACTIVE=prod ./mvnw spring-boot:run
-```
-
-The `prod` profile requires real environment variables for database and Kafka configuration.
-
-CI runs with `SPRING_PROFILES_ACTIVE=ci`. That profile uses Oracle Free and Kafka like development, but it only runs the core Flyway migrations and does not load the repeatable demo seed data from `db/dev-migration`.
-
-## Oracle Database
-
-Development Oracle container:
-
-- Image: `gvenzl/oracle-free:23-slim-faststart`
-- Port: `1521`
-- Service name: `FREEPDB1`
-- App user: `ledger_dev`
-- App password: `ledger_dev_password`
-- Admin password: `oracle_admin_password`
-
-JDBC URL from the host machine:
-
-```text
-jdbc:oracle:thin:@localhost:1521/FREEPDB1
-```
-
-JDBC URL from another Docker container on the same compose network:
-
-```text
-jdbc:oracle:thin:@oracle:1521/FREEPDB1
-```
-
-## CloudBeaver Database Manager
-
-CloudBeaver runs in the browser at:
-
-```text
-http://localhost:8978
-```
-
-Use these connection values inside CloudBeaver:
-
-```text
-Host: oracle
-Port: 1521
-Service name: FREEPDB1
-Username: ledger_dev
-Password: ledger_dev_password
-```
-
-Use `oracle` as the host because CloudBeaver runs inside Docker on the same compose network as the database.
-
-## Kafka
-
-Development Kafka bootstrap server from the host machine:
-
-```text
-localhost:9092
-```
-
-From another Docker container on the same compose network:
-
-```text
-kafka:9092
-```
-
-Topic auto-creation is disabled. Create topics explicitly when event publishing is implemented.
-
-The development and production compose files include a one-shot `kafka-init` service that creates these topics:
-
-- `banking-ledger.ledger-events`
-- `banking-ledger.account-events`
-- `banking-ledger.reconciliation-events`
-
-## Production Compose
-
-The production compose file builds and runs the API container with Oracle and Kafka.
-
-Create an environment file first:
-
-```bash
-cd banking-ledger-api
-cp .env.example .env
-```
-
-Edit `.env` and replace development passwords before running production services.
-
-Start production services:
-
-```bash
-docker compose -f compose.prod.yaml up -d --build
-```
-
-Start production services with CloudBeaver enabled:
-
-```bash
-docker compose -f compose.prod.yaml --profile tools up -d --build
-```
-
-Stop production services:
-
-```bash
-docker compose -f compose.prod.yaml down
-```
-
-## Build And Test
-
-Validate the Maven project:
-
-```bash
-cd banking-ledger-api
-./mvnw -DskipTests validate
-```
-
-Run tests:
-
-```bash
-./mvnw test
-```
-
-Build the application:
-
-```bash
-./mvnw clean package
-```
-
-Build the production Docker image through compose:
-
-```bash
-docker compose -f compose.prod.yaml build api
-```
-
-## Database Migrations
-
-Flyway is enabled and looks for migrations in:
-
-```text
-banking-ledger-api/src/main/resources/db/migration
-```
-
-Use names like:
-
-```text
-V1__create_core_ledger_tables.sql
-V2__create_idempotency_and_outbox_tables.sql
-```
-
-Keep migrations Oracle-compatible because the project is designed around Oracle and PL/SQL-style reporting.
-
-See `docs/backend/CoreBusinessLogic.md` for the business and accounting flow, and `docs/backend/DatabaseDesign.md` for schema rationale, transaction isolation choices, locking strategy, and database best practices.
-
-## Documentation
-
-- [Documentation index](docs/README.md)
-- [API contracts and examples](docs/backend/API.md)
-- [Backend roadmap](docs/operations/Roadmap.md)
-- [Quality report](docs/operations/QualityReport.md)
-- [Local development guide](docs/operations/LocalDevelopment.md)
-- [Reports](reports/README.md)
-- [Architecture diagram](docs/diagrams/architecture.mmd)
-- [Transfer flow diagram](docs/diagrams/transfer-flow.mmd)
-- [Reversal flow diagram](docs/diagrams/reversal-flow.mmd)
-- [Outbox publishing diagram](docs/diagrams/outbox-publishing.mmd)
-- [Transaction boundaries diagram](docs/diagrams/transaction-boundaries.mmd)
-- [ERD](docs/diagrams/erd.mmd)
-
-Key ADRs:
-
-- [Double-entry, amounts, and idempotency](docs/adr/ADR-DoubleEntryAmountIdempotency.md)
-- [Transaction isolation and account locking](docs/adr/ADR-Phase5-TransactionIsolationAndLocking.md)
-- [Immutable reversals and adjustments](docs/adr/ADR-Phase6-ImmutableLedgerReversalsAndAdjustments.md)
-- [JWT authentication and authorization](docs/adr/ADR-Phase7-JWTAuthenticationAndAuthorization.md)
-- [Audit trail and investigation APIs](docs/adr/ADR-Phase8-AuditTrailAndInvestigationApis.md)
-- [Outbox and Kafka publishing](docs/adr/ADR-Phase9-OutboxKafkaPublishing.md)
-- [Reconciliation design](docs/adr/ADR-Phase10-Reconciliation.md)
-- [Developer experience](docs/adr/ADR-Phase12-DeveloperExperience.md)
-
-## Development Notes
-
-- Keep posted ledger records immutable.
-- Use reversals or adjustment entries instead of destructive updates.
-- Keep DTOs separate from JPA entities.
-- Use explicit transaction boundaries around posting, reversal, and transfer flows.
-- Store monetary amounts as integer minor units with explicit currency codes.
-- Do not log sensitive data.
-- Add integration tests for database constraints, rollback behavior, idempotency, and concurrent transfers.
+- [Spring Boot Documentation](https://spring.io/projects/spring-boot)
+- [Spring Cloud Gateway](https://spring.io/projects/spring-cloud-gateway)
+- [Apache Kafka Documentation](https://kafka.apache.org/documentation/)
+- [PostgreSQL Documentation](https://www.postgresql.org/docs/)

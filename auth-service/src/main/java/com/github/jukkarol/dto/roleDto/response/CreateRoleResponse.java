@@ -1,0 +1,9 @@
+package com.github.jukkarol.dto.roleDto.response;
+
+import java.util.Set;
+
+public record CreateRoleResponse(
+        Long userId,
+
+        Set<String> roles
+) { }
